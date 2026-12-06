@@ -1,0 +1,649 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DeepSeek 对话</title>
+<style>
+  :root {
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --border: #e5e7eb;
+    --border-strong: #d7dbe0;
+    --text: #1f2328;
+    --muted: #6b7280;
+    --accent: #2f6fed;
+    --accent-hover: #1d5fd8;
+    --user-bg: #eef4ff;
+    --user-border: #d9e6ff;
+    --shadow: 0 1px 2px rgba(16, 24, 40, .04);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Microsoft YaHei", sans-serif;
+    font-size: 14px;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* 滚动条 */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    background: #d6dae0;
+    border-radius: 6px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover { background: #bcc2ca; background-clip: content-box; }
+
+  .app { display: flex; height: 100vh; }
+
+  /* ================= 侧边栏 ================= */
+  .sidebar {
+    width: 300px;
+    flex: 0 0 300px;
+    background: var(--panel);
+    border-right: 1px solid var(--border);
+    padding: 18px 16px 24px;
+    overflow-y: auto;
+  }
+  .sidebar h1 {
+    margin: 0 0 18px;
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: .2px;
+  }
+
+  .field { margin-bottom: 14px; }
+  .field label {
+    display: block;
+    margin-bottom: 5px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  input[type=password],
+  input[type=number],
+  select,
+  textarea {
+    width: 100%;
+    padding: 8px 10px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    font-size: 13px;
+    font-family: inherit;
+    color: var(--text);
+    background: #fff;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus, select:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(47, 111, 237, .12);
+  }
+  .field textarea { min-height: 72px; resize: vertical; line-height: 1.55; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 4px;
+    border-radius: 2px;
+    background: #e3e6ea;
+    outline: none;
+    padding: 0;
+    border: none;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+    cursor: pointer;
+  }
+  input[type=range]::-moz-range-thumb {
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #fff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, .18);
+    cursor: pointer;
+  }
+  input[type=range]:focus { box-shadow: none; }
+
+  .range-row { display: flex; align-items: center; gap: 10px; }
+  .range-row input[type=range] { flex: 1; }
+  .val {
+    min-width: 30px;
+    text-align: right;
+    font-size: 12px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    cursor: pointer;
+    user-select: none;
+  }
+  .check input {
+    width: 15px;
+    height: 15px;
+    margin: 0;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  .ghost {
+    width: 100%;
+    margin-top: 10px;
+    padding: 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: #fff;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .ghost:hover { background: #f3f5f8; color: var(--text); }
+
+  /* ================= 主区域 ================= */
+  .main { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  #chat { flex: 1; overflow-y: auto; padding: 24px 28px 8px; }
+
+  .msg {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 22px;
+  }
+  .msg.user { align-items: flex-end; }
+  .msg .meta { font-size: 12px; color: var(--muted); padding: 0 2px; }
+
+  .bubble {
+    max-width: min(860px, 90%);
+    min-height: 20px;
+    padding: 11px 15px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: var(--shadow);
+    font-size: 14px;
+    line-height: 1.7;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .msg.user .bubble {
+    background: var(--user-bg);
+    border-color: var(--user-border);
+  }
+
+  .reasoning {
+    max-width: min(860px, 90%);
+    max-height: 280px;
+    overflow-y: auto;
+    padding: 8px 13px;
+    border: 1px dashed #dfe3e8;
+    border-radius: 10px;
+    background: #fafbfc;
+    font-size: 13px;
+    line-height: 1.65;
+    color: #5b6472;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .reasoning.hidden { display: none; }
+  .reasoning summary {
+    font-size: 12px;
+    color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+    outline: none;
+  }
+  .reasoning > div { margin-top: 6px; }
+
+  .usage {
+    max-width: min(860px, 90%);
+    padding: 8px 13px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: #f7f8fa;
+    font-size: 12px;
+    line-height: 1.8;
+    color: var(--muted);
+  }
+  .info { font-size: 12px; color: var(--muted); }
+
+  /* ================= 输入区 ================= */
+  .composer {
+    display: flex;
+    gap: 10px;
+    align-items: flex-end;
+    padding: 14px 28px 18px;
+    border-top: 1px solid var(--border);
+    background: var(--panel);
+  }
+  #input {
+    flex: 1;
+    resize: vertical;
+    min-height: 62px;
+    max-height: 45vh;
+    padding: 11px 14px;
+    border: 1px solid var(--border-strong);
+    border-radius: 12px;
+    font-size: 14px;
+    font-family: inherit;
+    line-height: 1.55;
+    color: var(--text);
+    background: #fff;
+    outline: none;
+    overflow-y: hidden;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  #input:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(47, 111, 237, .12);
+  }
+  #send {
+    flex: 0 0 auto;
+    height: 44px;
+    padding: 0 22px;
+    border: none;
+    border-radius: 11px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 14px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background .15s, transform .05s;
+  }
+  #send:hover:not(:disabled) { background: var(--accent-hover); }
+  #send:active:not(:disabled) { transform: translateY(1px); }
+  #send:disabled { background: #a9c2f2; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<div class="app">
+  <!-- ================= 设置面板 ================= -->
+  <aside class="sidebar">
+    <h1>DeepSeek 对话设置</h1>
+
+    <div class="field">
+      <label>API Key</label>
+      <input type="password" id="apiKey" placeholder="sk-..." autocomplete="off">
+    </div>
+
+    <div class="field">
+      <label>模型</label>
+      <select id="model">
+        <option value="deepseek-chat">deepseek-chat</option>
+        <option value="deepseek-reasoner">deepseek-reasoner</option>
+        <option value="deepseek-flash">deepseek-flash</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>Temperature</label>
+      <div class="range-row">
+        <input type="range" id="temperature" min="0" max="2" step="0.1" value="1.0">
+        <span class="val" id="tempVal">1.0</span>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>Max Tokens</label>
+      <input type="number" id="maxTokens" value="4096" min="1" max="65536" step="1">
+    </div>
+
+    <div class="field">
+      <label>系统提示词（可选）</label>
+      <textarea id="systemPrompt" placeholder="例如：你是一个乐于助人的中文助手。"></textarea>
+    </div>
+
+    <label class="check"><input type="checkbox" id="stream" checked> 流式输出</label>
+    <label class="check"><input type="checkbox" id="memory" checked> 携带上下文记忆</label>
+    <label class="check"><input type="checkbox" id="showUsage" checked> 显示用量信息</label>
+    <label class="check"><input type="checkbox" id="saveFile"> 写入文件</label>
+
+    <button class="ghost" id="clearBtn">清空对话记录</button>
+  </aside>
+
+  <!-- ================= 对话区 ================= -->
+  <main class="main">
+    <div id="chat"></div>
+    <div class="composer">
+      <textarea id="input" placeholder="输入内容，Ctrl + Enter 发送（可拖拽右下角手动调节高度）"></textarea>
+      <button id="send">发送</button>
+    </div>
+  </main>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+
+const chatEl  = $('chat');
+const inputEl = $('input');
+const sendBtn = $('send');
+const tempEl  = $('temperature');
+const tempVal = $('tempVal');
+
+let history = [];   // [{role, content}, ...]
+let busy = false;
+
+/* ============ 输入框：自动增高 + 支持手动拖拽 ============ */
+const MIN_H = 62;
+let manualMin  = 0;   // 用户手动拖拽后的高度（作为自动增高的下限）
+let lastHeight = 0;   // 我们上一次设置的高度，用于区分"程序设置"和"用户拖拽"
+
+function autoGrow() {
+  // 先归零让 scrollHeight 反映真实内容高度
+  inputEl.style.height = 'auto';
+  const maxH = Math.round(window.innerHeight * 0.45);
+  const minH = Math.max(MIN_H, manualMin);
+
+  let h = Math.max(inputEl.scrollHeight, minH);
+  h = Math.min(h, maxH);
+
+  inputEl.style.height = h + 'px';
+  inputEl.style.overflowY = inputEl.scrollHeight > maxH ? 'auto' : 'hidden';
+
+  lastHeight = inputEl.offsetHeight;
+}
+
+// 监听尺寸变化：如果不是我们设置的，说明用户在拖拽
+new ResizeObserver(() => {
+  const h = inputEl.offsetHeight;
+  if (Math.abs(h - lastHeight) > 2) {
+    manualMin  = h;
+    lastHeight = h;
+  }
+}).observe(inputEl);
+
+inputEl.addEventListener('input', autoGrow);
+window.addEventListener('resize', autoGrow);
+
+/* ============ 设置持久化（不含 API Key） ============ */
+const PERSIST_KEYS = ['model', 'temperature', 'maxTokens', 'stream',
+                      'memory', 'showUsage', 'saveFile', 'systemPrompt'];
+
+function loadSettings() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('ds-settings') || '{}');
+    PERSIST_KEYS.forEach((k) => {
+      const el = $(k);
+      if (!el || !(k in saved)) return;
+      if (el.type === 'checkbox') el.checked = !!saved[k];
+      else el.value = saved[k];
+    });
+  } catch (e) { /* ignore */ }
+  tempVal.textContent = parseFloat(tempEl.value).toFixed(1);
+}
+
+function saveSettings() {
+  const obj = {};
+  PERSIST_KEYS.forEach((k) => {
+    const el = $(k);
+    if (!el) return;
+    obj[k] = el.type === 'checkbox' ? el.checked : el.value;
+  });
+  localStorage.setItem('ds-settings', JSON.stringify(obj));
+}
+
+/* ============ DOM 辅助 ============ */
+function scrollBottom() {
+  chatEl.scrollTop = chatEl.scrollHeight;
+}
+
+function appendUser(text) {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg user';
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent = '我';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  bubble.textContent = text;
+  wrap.appendChild(meta);
+  wrap.appendChild(bubble);
+  chatEl.appendChild(wrap);
+  scrollBottom();
+}
+
+function appendAI() {
+  const wrap = document.createElement('div');
+  wrap.className = 'msg assistant';
+
+  const meta = document.createElement('div');
+  meta.className = 'meta';
+  meta.textContent = 'AI';
+
+  const reasoningEl = document.createElement('details');
+  reasoningEl.className = 'reasoning hidden';
+  reasoningEl.open = true;
+  const summary = document.createElement('summary');
+  summary.textContent = '思考过程';
+  const reasoningBody = document.createElement('div');
+  reasoningEl.appendChild(summary);
+  reasoningEl.appendChild(reasoningBody);
+
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+
+  wrap.appendChild(meta);
+  wrap.appendChild(reasoningEl);
+  wrap.appendChild(bubble);
+  chatEl.appendChild(wrap);
+  scrollBottom();
+
+  return { wrap, bubble, reasoningEl, reasoningBody };
+}
+
+function appendUsage(wrap, data) {
+  const u = data.usage || {};
+  const parts = [];
+  if (u.prompt_tokens     != null) parts.push('输入 ' + u.prompt_tokens);
+  if (u.completion_tokens != null) parts.push('输出 ' + u.completion_tokens);
+  if (u.total_tokens      != null) parts.push('总计 ' + u.total_tokens);
+  if (u.prompt_cache_hit_tokens  != null) parts.push('缓存命中 ' + u.prompt_cache_hit_tokens);
+  if (u.prompt_cache_miss_tokens != null) parts.push('缓存未命中 ' + u.prompt_cache_miss_tokens);
+  parts.push('结束原因 ' + (data.finish_reason || '-'));
+  parts.push('模型 ' + (data.model || '-'));
+
+  const div = document.createElement('div');
+  div.className = 'usage';
+  div.textContent = '📊 ' + parts.join('　|　');
+  wrap.appendChild(div);
+}
+
+function appendInfo(wrap, text) {
+  const div = document.createElement('div');
+  div.className = 'info';
+  div.textContent = text;
+  wrap.appendChild(div);
+}
+
+/* ============ 核心：发送 ============ */
+async function sendMessage() {
+  if (busy) return;
+
+  const text = inputEl.value.trim();
+  if (!text) return;
+
+  const apiKey = $('apiKey').value.trim();
+  if (!apiKey) {
+    alert('请先在左侧填写 API Key');
+    $('apiKey').focus();
+    return;
+  }
+
+  saveSettings();
+
+  busy = true;
+  sendBtn.disabled = true;
+  sendBtn.textContent = '生成中…';
+
+  appendUser(text);
+  inputEl.value = '';
+  autoGrow();
+
+  const ai = appendAI();
+
+  let content = '';
+  let reasoning = '';
+
+  const payload = {
+    api_key:       apiKey,
+    model:         $('model').value,
+    temperature:   parseFloat($('temperature').value),
+    max_tokens:    parseInt($('maxTokens').value, 10) || 4096,
+    stream:        $('stream').checked,
+    save_file:     $('saveFile').checked,
+    memory:        $('memory').checked,
+    system_prompt: $('systemPrompt').value,
+    user_input:    text,
+    history:       history,
+  };
+
+  try {
+    const resp = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+
+    if (!resp.ok) {
+      let msg = 'HTTP ' + resp.status;
+      try {
+        const j = await resp.json();
+        if (j.error) msg = j.error;
+      } catch (e) { /* ignore */ }
+      throw new Error(msg);
+    }
+
+    let doneData = null;
+
+    if (payload.stream) {
+      /* ---------- 流式读取 ---------- */
+      const reader  = resp.body.getReader();
+      const decoder = new TextDecoder('utf-8');
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+
+        buffer += decoder.decode(value, { stream: true });
+        const chunks = buffer.split('\n\n');
+        buffer = chunks.pop() || '';
+
+        for (const chunk of chunks) {
+          const line = chunk.split('\n').find((l) => l.startsWith('data:'));
+          if (!line) continue;
+          const raw = line.slice(5).trim();
+          if (!raw) continue;
+
+          let evt;
+          try { evt = JSON.parse(raw); } catch (e) { continue; }
+
+          if (evt.type === 'content') {
+            content += evt.content;
+            ai.bubble.textContent = content;
+          } else if (evt.type === 'reasoning') {
+            reasoning += evt.content;
+            ai.reasoningEl.classList.remove('hidden');
+            ai.reasoningBody.textContent = reasoning;
+          } else if (evt.type === 'done') {
+            doneData = evt;
+          } else if (evt.type === 'error') {
+            throw new Error(evt.message);
+          }
+          scrollBottom();
+        }
+      }
+    } else {
+      /* ---------- 非流式 ---------- */
+      const data = await resp.json();
+      content   = data.content   || '';
+      reasoning = data.reasoning || '';
+      ai.bubble.textContent = content;
+      if (reasoning) {
+        ai.reasoningEl.classList.remove('hidden');
+        ai.reasoningBody.textContent = reasoning;
+      }
+      doneData = data;
+    }
+
+    /* ---------- 收尾 ---------- */
+    if (doneData) {
+      if (doneData.content) {
+        content = doneData.content;
+        ai.bubble.textContent = content;
+      }
+      if (doneData.reasoning) {
+        reasoning = doneData.reasoning;
+        ai.reasoningEl.classList.remove('hidden');
+        ai.reasoningBody.textContent = reasoning;
+      }
+      if ($('showUsage').checked) appendUsage(ai.wrap, doneData);
+      if (doneData.file)       appendInfo(ai.wrap, '💾 已写入文件：outputs/' + doneData.file);
+      if (doneData.file_error) appendInfo(ai.wrap, '⚠️ 写文件失败：' + doneData.file_error);
+    }
+
+    /* 记忆开启时才记录上下文 */
+    if ($('memory').checked) {
+      history.push({ role: 'user', content: text });
+      history.push({ role: 'assistant', content: content });
+    }
+  } catch (err) {
+    ai.bubble.style.color = '#b42318';
+    ai.bubble.textContent = '⚠️ 出错了：' + err.message;
+  } finally {
+    busy = false;
+    sendBtn.disabled = false;
+    sendBtn.textContent = '发送';
+    scrollBottom();
+  }
+}
+
+/* ============ 事件绑定 ============ */
+sendBtn.addEventListener('click', sendMessage);
+
+inputEl.addEventListener('keydown', (e) => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+    e.preventDefault();
+    sendMessage();
+  }
+});
+
+tempEl.addEventListener('input', () => {
+  tempVal.textContent = parseFloat(tempEl.value).toFixed(1);
+});
+
+$('clearBtn').addEventListener('click', () => {
+  if (busy) return;
+  if (!confirm('确定清空当前对话记录？（不影响已写入的文件）')) return;
+  history = [];
+  chatEl.innerHTML = '';
+});
+
+/* ============ 初始化 ============ */
+loadSettings();
+autoGrow();
+</script>
+</body>
+</html>
